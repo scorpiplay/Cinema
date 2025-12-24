@@ -1,0 +1,1355 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Лента времени: История кино</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        :root {
+            --sepia: #704214;
+            --old-paper: #f5e9d8;
+            --gold: #d4af37;
+            --black-white: #333;
+            --modern-blue: #0066cc;
+            --digital-purple: #8a2be2;
+            --neon-pink: #ff00ff;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            background: #000;
+            color: white;
+            overflow-x: hidden;
+            font-size: 18px;
+            line-height: 1.7;
+        }
+
+        /* Прогресс-бар */
+        .scroll-progress {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 0%;
+            height: 4px;
+            background: linear-gradient(90deg, var(--sepia), var(--gold), var(--modern-blue), var(--neon-pink));
+            z-index: 1001;
+            transition: width 0.1s;
+            box-shadow: 0 2px 10px rgba(255, 255, 255, 0.2);
+        }
+
+        /* Индикатор эпохи */
+        .era-indicator {
+            position: fixed;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.85);
+            color: white;
+            padding: 10px 25px;
+            border-radius: 30px;
+            font-weight: bold;
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.5s;
+            border: 2px solid var(--modern-blue);
+            backdrop-filter: blur(10px);
+            font-size: 16px;
+            white-space: nowrap;
+        }
+
+        /* Кнопка "Наверх" */
+        .to-top-btn {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            width: 50px;
+            height: 50px;
+            background: var(--modern-blue);
+            color: white;
+            border-radius: 50%;
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.3s;
+            z-index: 999;
+            box-shadow: 0 4px 15px rgba(0, 102, 204, 0.3);
+        }
+
+        .to-top-btn.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .to-top-btn:hover {
+            background: #0055aa;
+            transform: translateY(-3px);
+        }
+
+        /* Навигация */
+        .nav-dots {
+            position: fixed;
+            right: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 1000;
+        }
+
+        .dot {
+            width: 14px;
+            height: 14px;
+            margin: 18px 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.3);
+            display: block;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            border: 2px solid transparent;
+        }
+
+        .dot.active {
+            background: white;
+            transform: scale(1.5);
+            border-color: white;
+        }
+
+        .dot:hover {
+            transform: scale(1.3);
+        }
+
+        /* Шапка */
+        .hero {
+            height: 100vh;
+            background: linear-gradient(rgba(0, 0, 0, 0.8), rgba(0, 0, 0, 0.6)), 
+                        url('https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?ixlib=rb-4.0.3&auto=format&fit=crop&w=2070&q=80');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .hero::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: repeating-linear-gradient(
+                0deg,
+                transparent 0px,
+                transparent 40px,
+                rgba(255, 255, 255, 0.05) 40px,
+                rgba(255, 255, 255, 0.05) 80px
+            );
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        .hero-content {
+            position: relative;
+            z-index: 2;
+            max-width: 1200px;
+            padding: 0 20px;
+        }
+
+        .hero h1 {
+            font-size: 4.5rem;
+            margin-bottom: 30px;
+            text-shadow: 0 5px 20px rgba(0, 0, 0, 0.7);
+            line-height: 1.2;
+            animation: fadeInUp 1s ease-out;
+        }
+
+        .hero p {
+            font-size: 1.8rem;
+            margin-bottom: 50px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            animation: fadeInUp 1s ease-out 0.3s both;
+            max-width: 900px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(40px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .scroll-indicator {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            z-index: 2;
+            animation: bounce 2s infinite;
+        }
+
+        .scroll-indicator span {
+            font-size: 16px;
+            margin-bottom: 10px;
+            opacity: 0.9;
+        }
+
+        .scroll-indicator i {
+            font-size: 24px;
+        }
+
+        @keyframes bounce {
+            0%, 20%, 50%, 80%, 100% { transform: translateX(-50%) translateY(0); }
+            40% { transform: translateX(-50%) translateY(-10px); }
+            60% { transform: translateX(-50%) translateY(-5px); }
+        }
+
+        /* Секции эпох */
+        .era-section {
+            min-height: 100vh;
+            padding: 120px 10%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            position: relative;
+        }
+
+        .silent-era {
+            background: linear-gradient(rgba(40, 25, 10, 0.95), rgba(70, 45, 20, 0.9));
+            color: #f5e9d8;
+        }
+
+        .sound-era {
+            background: linear-gradient(rgba(20, 20, 40, 0.95), rgba(40, 30, 60, 0.9));
+            color: white;
+        }
+
+        .tv-era {
+            background: linear-gradient(rgba(0, 20, 60, 0.95), rgba(0, 40, 100, 0.9));
+        }
+
+        .digital-era {
+            background: linear-gradient(rgba(10, 5, 30, 0.95), rgba(30, 0, 50, 0.9));
+        }
+
+        .era-title {
+            font-size: 3.5rem;
+            margin-bottom: 40px;
+            position: relative;
+            display: inline-block;
+            line-height: 1.2;
+        }
+
+        .silent-era .era-title {
+            color: #e6c190;
+            text-shadow: 0 0 20px rgba(230, 193, 144, 0.3);
+        }
+
+        .sound-era .era-title {
+            color: #ffd700;
+            text-shadow: 0 0 20px rgba(255, 215, 0, 0.3);
+        }
+
+        .tv-era .era-title {
+            color: #66ccff;
+            text-shadow: 0 0 20px rgba(102, 204, 255, 0.3);
+        }
+
+        .digital-era .era-title {
+            color: #ff66ff;
+            text-shadow: 0 0 20px rgba(255, 102, 255, 0.3);
+        }
+
+        .era-content {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .era-content p {
+            font-size: 1.3rem;
+            margin-bottom: 25px;
+            line-height: 1.8;
+            text-align: justify;
+        }
+
+        /* Слайдер сравнения - С ВАШИМИ ФОТО */
+        .comparison-container {
+            width: 100%;
+            max-width: 1000px;
+            margin: 50px auto;
+            position: relative;
+        }
+
+        .comparison-slider {
+            width: 100%;
+            height: 500px;
+            position: relative;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+            border: 3px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .comparison-img {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-size: cover;
+            background-position: center;
+        }
+
+        .img-before {
+            clip-path: polygon(0 0, 50% 0, 50% 100%, 0 100%);
+            z-index: 2;
+        }
+
+        .img-after {
+            z-index: 1;
+        }
+
+        /* ВАШИ ФОТОГРАФИИ */
+        .old-film-img {
+            background: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.5)),
+                       url('НемоеКино.jpg');
+            background-size: cover;
+            background-position: center;
+        }
+
+        .modern-film-img {
+            background: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.5)),
+                       url('Блокбастеры.jpg');
+            background-size: cover;
+            background-position: center;
+        }
+
+        /* Запасные фото на случай если ваши не загрузятся */
+        .backup-old-img {
+            background: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.5)),
+                       url('https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?ixlib=rb-4.0.3&auto=format&fit=crop&w=1350&q=80');
+            background-size: cover;
+            background-position: center;
+            display: none;
+        }
+
+        .backup-modern-img {
+            background: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.5)),
+                       url('https://images.unsplash.com/photo-1536440136628-849c177e76a1?ixlib=rb-4.0.3&auto=format&fit=crop&w=1350&q=80');
+            background-size: cover;
+            background-position: center;
+            display: none;
+        }
+
+        .slider-handle {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            width: 4px;
+            height: 100%;
+            background: white;
+            transform: translateX(-50%);
+            cursor: ew-resize;
+            z-index: 10;
+            box-shadow: 0 0 15px rgba(0, 0, 0, 0.8);
+        }
+
+        .slider-handle:before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 50px;
+            height: 50px;
+            background: white;
+            border-radius: 50%;
+            box-shadow: 0 0 25px rgba(0, 0, 0, 0.9);
+        }
+
+        .slider-handle:after {
+            content: '↔';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 22px;
+            color: #000;
+            font-weight: bold;
+        }
+
+        .slider-label {
+            position: absolute;
+            top: 25px;
+            padding: 12px 25px;
+            background: rgba(0, 0, 0, 0.85);
+            color: white;
+            border-radius: 10px;
+            font-weight: bold;
+            z-index: 5;
+            font-size: 18px;
+            backdrop-filter: blur(10px);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
+        }
+
+        .label-before {
+            left: 25px;
+            background: rgba(112, 66, 20, 0.9);
+        }
+
+        .label-after {
+            right: 25px;
+            background: rgba(0, 102, 204, 0.9);
+        }
+
+        /* Интерактивные факты */
+        .fun-fact {
+            background: rgba(255, 255, 255, 0.1);
+            border-left: 5px solid;
+            padding: 25px;
+            margin: 35px 0;
+            border-radius: 0 15px 15px 0;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+            border-left-width: 8px;
+        }
+
+        .silent-era .fun-fact {
+            border-left-color: #e6c190;
+            background: rgba(230, 193, 144, 0.1);
+        }
+
+        .sound-era .fun-fact {
+            border-left-color: #ffd700;
+            background: rgba(255, 215, 0, 0.1);
+        }
+
+        .fun-fact:hover {
+            transform: translateX(10px);
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .fact-title {
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 15px;
+            font-size: 1.3rem;
+        }
+
+        .fact-content {
+            display: none;
+            animation: slideDown 0.5s ease;
+            font-size: 1.2rem;
+            line-height: 1.7;
+        }
+
+        .fun-fact.active .fact-content {
+            display: block;
+        }
+
+        @keyframes slideDown {
+            from { opacity: 0; transform: translateY(-15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Карточки технологий */
+        .tech-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 30px;
+            margin: 50px 0;
+        }
+
+        .tech-card {
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 20px;
+            padding: 30px;
+            text-align: center;
+            transition: all 0.4s ease;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+        }
+
+        .tech-card:hover {
+            transform: translateY(-15px) scale(1.03);
+            border-color: rgba(255, 255, 255, 0.3);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+            background: rgba(255, 255, 255, 0.12);
+        }
+
+        .tech-card i {
+            font-size: 3rem;
+            margin-bottom: 20px;
+        }
+
+        .silent-era .tech-card i { color: #e6c190; }
+        .sound-era .tech-card i { color: #ffd700; }
+
+        .tech-card h3 {
+            font-size: 1.5rem;
+            margin-bottom: 15px;
+            color: inherit;
+        }
+
+        .tech-card p {
+            font-size: 1.1rem;
+            line-height: 1.6;
+            color: rgba(255, 255, 255, 0.9);
+        }
+
+        /* Итог */
+        .conclusion {
+            min-height: 100vh;
+            background: linear-gradient(135deg, #000428, #004e92, #8a2be2);
+            padding: 120px 5%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            position: relative;
+        }
+
+        .conclusion h2 {
+            font-size: 4rem;
+            margin-bottom: 60px;
+            color: white;
+            text-shadow: 0 5px 25px rgba(0, 0, 0, 0.5);
+        }
+
+        .conclusion-text {
+            font-size: 1.8rem;
+            line-height: 1.9;
+            max-width: 1000px;
+            margin: 0 auto 80px;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 50px;
+            border-radius: 25px;
+            backdrop-filter: blur(15px);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+        }
+
+        .cta-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 35px;
+            margin-top: 50px;
+            flex-wrap: wrap;
+        }
+
+        .cta-btn {
+            padding: 20px 45px;
+            font-size: 1.3rem;
+            border-radius: 50px;
+            border: none;
+            cursor: pointer;
+            transition: all 0.4s ease;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .cta-classics {
+            background: linear-gradient(135deg, #e6c190, #ffd700);
+            color: #000;
+        }
+
+        .cta-share {
+            background: linear-gradient(135deg, #66ccff, #0066cc);
+            color: white;
+        }
+
+        .cta-btn:hover {
+            transform: translateY(-8px) scale(1.05);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+        }
+
+        /* ИСПРАВЛЕНИЕ БАГА С ТЕКСТОМ */
+        #film-result {
+            background: rgba(0, 0, 0, 0.7);
+            border-radius: 15px;
+            padding: 25px;
+            margin-top: 30px;
+            text-align: center;
+            font-size: 1.3rem;
+            min-height: 120px;
+            border: 2px solid rgba(255, 102, 255, 0.3);
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            overflow: hidden;
+            max-width: 100%;
+            box-sizing: border-box;
+        }
+
+        /* Анимация пульсации для результата */
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.02); }
+            100% { transform: scale(1); }
+        }
+
+        .pulse-effect {
+            animation: pulse 0.5s ease;
+        }
+
+        /* Стили для аудио-уведомлений */
+        #audio-notification {
+            position: fixed;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 215, 0, 0.9);
+            color: black;
+            padding: 15px 30px;
+            border-radius: 10px;
+            font-weight: bold;
+            z-index: 10000;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+
+        /* Адаптивность */
+        @media (max-width: 1200px) {
+            .hero h1 { font-size: 3.5rem; }
+            .era-title { font-size: 3rem; }
+            .conclusion h2 { font-size: 3.2rem; }
+        }
+
+        @media (max-width: 768px) {
+            body { font-size: 16px; }
+            .hero h1 { font-size: 2.8rem; }
+            .hero p { font-size: 1.4rem; }
+            .era-section { padding: 80px 5%; }
+            .era-title { font-size: 2.5rem; }
+            .era-content p { font-size: 1.2rem; }
+            .comparison-slider { height: 350px; }
+            .conclusion h2 { font-size: 2.8rem; }
+            .conclusion-text { font-size: 1.4rem; padding: 30px; }
+            .cta-btn { padding: 15px 30px; font-size: 1.1rem; }
+            .tech-cards { grid-template-columns: 1fr; }
+        }
+
+        @media (max-width: 480px) {
+            .hero h1 { font-size: 2.2rem; }
+            .hero p { font-size: 1.2rem; }
+            .era-title { font-size: 2rem; }
+            .comparison-slider { height: 250px; }
+            .slider-label { font-size: 14px; padding: 8px 15px; }
+            .conclusion h2 { font-size: 2.2rem; }
+            .conclusion-text { font-size: 1.2rem; padding: 20px; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Прогресс-бар -->
+    <div class="scroll-progress" id="scrollProgress"></div>
+    
+    <!-- Индикатор эпохи -->
+    <div class="era-indicator" id="eraIndicator">🎬 Начало путешествия</div>
+    
+    <!-- Кнопка "Наверх" -->
+    <button class="to-top-btn" id="toTopBtn" title="Наверх">
+        <i class="fas fa-chevron-up"></i>
+    </button>
+
+    <!-- Навигационные точки -->
+    <div class="nav-dots">
+        <div class="dot active" data-label="Начало" onclick="scrollToSection('hero')"></div>
+        <div class="dot" data-label="Немое кино" onclick="scrollToSection('silent')"></div>
+        <div class="dot" data-label="Звук и цвет" onclick="scrollToSection('sound')"></div>
+        <div class="dot" data-label="Телевидение" onclick="scrollToSection('tv')"></div>
+        <div class="dot" data-label="Цифровая эра" onclick="scrollToSection('digital')"></div>
+        <div class="dot" data-label="Итог" onclick="scrollToSection('conclusion')"></div>
+    </div>
+
+    <!-- Шапка -->
+    <section class="hero" id="hero">
+        <div class="hero-content">
+            <h1>Лента времени: История кино</h1>
+            <p>От первого кадра братьев Люмьер до виртуальной реальности. Прокрутите вниз, чтобы отправиться в путешествие сквозь века кинематографа!</p>
+        </div>
+        <div class="scroll-indicator">
+            <span>Прокрутите вниз, чтобы начать</span>
+            <i class="fas fa-chevron-down"></i>
+        </div>
+    </section>
+
+    <!-- Эпоха 1: Немое кино -->
+    <section class="era-section silent-era" id="silent">
+        <div class="era-content">
+            <h2 class="era-title">🎬 Эпоха немого кино (1895-1927)</h2>
+            
+            <p>В начале XX века кино было немым, черно-белым и коротким. Актеры передавали эмоции через выразительную мимику и жесты, ведь диалогов не существовало. Это была эпоха Чарли Чаплина, Бастера Китона и Фридриха Вильгельма Мурнау.</p>
+            
+            <p>Фильмы сопровождались живой музыкой в кинотеатре — тапером или даже целым оркестром. Это создавало уникальную, почти магическую атмосферу. Первые сеансы собирали толпы зрителей, пораженных "движущимися картинками".</p>
+            
+            <!-- Интерактивный факт -->
+            <div class="fun-fact" onclick="toggleFact(this)">
+                <div class="fact-title">
+                    <i class="fas fa-lightbulb"></i>
+                    <span>Интересный факт о немом кино</span>
+                </div>
+                <div class="fact-content">
+                    Первые фильмы показывались в ярмарочных балаганах и часто сопровождались комментатором, который объяснял происходящее на экране. Иногда музыкант играл на фортепиано вживую, подбирая мелодию под настроение сцены. Скорость съемки варьировалась от 16 до 24 кадров в секунду, что создавало эффект ускоренного движения.
+                </div>
+            </div>
+
+            <!-- Слайдер сравнения С ВАШИМИ ФОТО -->
+            <div class="comparison-container">
+                <div class="comparison-slider">
+                    <div class="slider-label label-before">Немое кино (НемоеКино.jpg)</div>
+                    <div class="slider-label label-after">Современный блокбастер (Блокбастеры.jpg)</div>
+                    
+                    <!-- ВАШИ ФОТО -->
+                    <div class="comparison-img img-before old-film-img"></div>
+                    <div class="comparison-img img-after modern-film-img"></div>
+                    
+                    <!-- Запасные фото -->
+                    <div class="comparison-img img-before backup-old-img"></div>
+                    <div class="comparison-img backup-modern-img"></div>
+                    
+                    <div class="slider-handle" id="sliderHandle"></div>
+                </div>
+                
+                <p style="text-align: center; margin-top: 20px; opacity: 0.9; font-style: italic; font-size: 1.1rem;">
+                    ← Перетащите ползунок, чтобы сравнить кино разных эпох →
+                </p>
+            </div>
+
+            <!-- Карточки технологий -->
+            <div class="tech-cards">
+                <div class="tech-card">
+                    <i class="fas fa-camera"></i>
+                    <h3>Ручные кинокамеры</h3>
+                    <p>Операторы крутили ручку для прокрутки пленки. Скорость варьировалась от 16 до 24 кадров/с, создавая эффект ускоренного движения.</p>
+                </div>
+                
+                <div class="tech-card">
+                    <i class="fas fa-music"></i>
+                    <h3>Живая музыка</h3>
+                    <p>В кинотеатрах играли тапёры или целые оркестры, сопровождая фильм вживую. Музыка подбиралась под настроение каждой сцены.</p>
+                </div>
+                
+                <div class="tech-card">
+                    <i class="fas fa-paint-brush"></i>
+                    <h3>Ручная раскраска</h3>
+                    <p>Каждый кадр цветных фильмов раскрашивали вручную. Это был кропотливый труд, занимавший месяцы работы.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Эпоха 2: Звук и цвет -->
+    <section class="era-section sound-era" id="sound">
+        <div class="era-content">
+            <h2 class="era-title">🎤 Революция звука и цвета (1927-1950)</h2>
+            
+            <p>В 1927 году фильм "Певец джаза" произвел настоящую революцию — кино заговорило! Звук навсегда изменил кинематограф. Актерам пришлось учиться говорить перед камерой, а режиссерам — работать с новыми техническими ограничениями.</p>
+            
+            <p>В 1930-е годы появился полноценный цвет благодаря технологии Technicolor. Фильмы стали яркими и красочными. Возникли новые жанры: мюзиклы, где звук был главным элементом, и фильмы-нуар с их атмосферными диалогами.</p>
+            
+            <div class="fun-fact" onclick="toggleFact(this)">
+                <div class="fact-title">
+                    <i class="fas fa-volume-up"></i>
+                    <span>Звуковая революция</span>
+                </div>
+                <div class="fact-content">
+                    Первые звуковые фильмы снимались в специальных звуконепроницаемых боксах, так как камеры были очень шумными. Актерам приходилось стоять неподвижно возле скрытых микрофонов, что ограничивало их движение. Многие звезды немого кино не смогли перейти в звуковое из-за неприятных голосов или акцентов.
+                </div>
+            </div>
+            
+            <!-- Секция озвучки С ВАШИМИ ЗВУКАМИ -->
+            <div style="background: rgba(255, 215, 0, 0.1); border-radius: 20px; padding: 40px; margin: 50px 0; border: 2px solid rgba(255, 215, 0, 0.3);">
+                <h3 style="text-align: center; color: #ffd700; margin-bottom: 30px; font-size: 2rem;">🎭 Сравнение озвучек (нажмите кнопки)</h3>
+                
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 30px;">
+                    <div style="text-align: center;">
+                        <h4 style="color: #ffd700; margin-bottom: 15px;">Оригинал (англ.)</h4>
+                        <p>Классическая фраза Арнольда Шварценеггера. Нажмите, чтобы услышать оригинальное звучание.</p>
+                        <button onclick="playAudio('original')" style="background: #ffd700; color: #000; border: none; width: 60px; height: 60px; border-radius: 50%; font-size: 24px; cursor: pointer; margin: 20px auto; display: flex; align-items: center; justify-content: center; transition: 0.3s;">
+                            <i class="fas fa-play"></i>
+                        </button>
+                        <p style="font-style: italic; font-size: 1.1rem;">Файл: I’ll be back</p>
+                    </div>
+                    
+                    <div style="text-align: center;">
+                        <h4 style="color: #ffd700; margin-bottom: 15px;">Русский дубляж</h4>
+                        <p>Знаменитая фраза в советском дубляже. Нажмите, чтобы услышать знакомую с детства озвучку.</p>
+                        <button onclick="playAudio('soviet')" style="background: #ffd700; color: #000; border: none; width: 60px; height: 60px; border-radius: 50%; font-size: 24px; cursor: pointer; margin: 20px auto; display: flex; align-items: center; justify-content: center; transition: 0.3s;">
+                            <i class="fas fa-play"></i>
+                        </button>
+                        <p style="font-style: italic; font-size: 1.1rem;">Файл: Вернусь снова.mp3</p>
+                    </div>
+                </div>
+                
+                <p style="text-align: center; margin-top: 30px; font-size: 1.4rem; font-style: italic; color: #ffd700;">
+                    🎤 Озвучка и перевод — это не техническая деталь, а создание смыслового слоя. От голоса актера зависит характер персонажа!
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Эпоха 3: Телевидение -->
+    <section class="era-section tv-era" id="tv">
+        <div class="era-content">
+            <h2 class="era-title">📺 Эпоха телевидения (1950-1990)</h2>
+            
+            <p>С появлением телевидения в 1950-х годах кинотеатры стали терять зрителей. В ответ киноиндустрия создала новые технологии для привлечения публики: широкоэкранные форматы, стереозвук, а позже — спецэффекты и масштабные блокбастеры.</p>
+            
+            <p>Кинотеатры превратились в мультиплексы с несколькими залами, удобными креслами и системами вроде IMAX и Dolby Atmos. Домашние носители эволюционировали от VHS-кассет до DVD и Blu-ray, делая кино доступным в каждом доме.</p>
+            
+            <!-- Технологии показа -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 30px; margin: 50px 0;">
+                <div style="text-align: center;">
+                    <i class="fas fa-film" style="font-size: 4rem; color: #66ccff; margin-bottom: 20px;"></i>
+                    <h3 style="color: #66ccff;">35мм пленка</h3>
+                    <p>1950-е годы<br>Золотой стандарт качества</p>
+                </div>
+                
+                <div style="text-align: center;">
+                    <i class="fas fa-tape" style="font-size: 4rem; color: #66ccff; margin-bottom: 20px;"></i>
+                    <h3 style="color: #66ccff;">VHS-кассета</h3>
+                    <p>1970-е годы<br>Революция домашнего видео</p>
+                </div>
+                
+                <div style="text-align: center;">
+                    <i class="fas fa-compact-disc" style="font-size: 4rem; color: #66ccff; margin-bottom: 20px;"></i>
+                    <h3 style="color: #66ccff;">DVD-диск</h3>
+                    <p>1990-е годы<br>Цифровое качество дома</p>
+                </div>
+                
+                <div style="text-align: center;">
+                    <i class="fas fa-satellite-dish" style="font-size: 4rem; color: #66ccff; margin-bottom: 20px;"></i>
+                    <h3 style="color: #66ccff;">Кабельное ТВ</h3>
+                    <p>1980-е годы<br>Кино по подписке</p>
+                </div>
+            </div>
+            
+            <p style="text-align: center; font-size: 1.4rem; background: rgba(102, 204, 255, 0.1); padding: 25px; border-radius: 15px; margin-top: 40px;">
+                🎟️ <strong>Кинотеатры ответили на вызов телевидения</strong> созданием мультиплексов с несколькими залами, креслами-реклайнерами и системами вроде IMAX и Dolby Atmos, превратив поход в кино в настоящее событие.
+            </p>
+        </div>
+    </section>
+
+    <!-- Эпоха 4: Цифровая эра -->
+    <section class="era-section digital-era" id="digital">
+        <div class="era-content">
+            <h2 class="era-title">💻 Цифровая эра (1990-настоящее время)</h2>
+            
+            <p>Сегодня кино снимают на цифровые камеры, добавляют компьютерную графику и показывают на стриминговых сервисах. Границы между кино, сериалами и играми размываются. Виртуальная реальность и интерактивное кино открывают новые возможности для сторителлинга.</p>
+            
+            <p>Цифровые технологии позволяют создавать целые миры без реальных декораций. Хромакей, CGI и motion capture — вот инструменты современного режиссера. Стриминговые платформы вроде Netflix и Disney+ изменили способ потребления контента.</p>
+            
+            <!-- Симулятор режиссера -->
+            <div style="background: rgba(255, 102, 255, 0.1); border-radius: 25px; padding: 40px; margin: 50px 0; border: 3px solid rgba(255, 102, 255, 0.3);">
+                <h3 style="text-align: center; color: #ff66ff; margin-bottom: 30px; font-size: 2.2rem;">🎬 Симулятор режиссера</h3>
+                
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 25px; margin: 30px 0;">
+                    <div>
+                        <label style="display: block; margin-bottom: 12px; color: #ff66ff; font-weight: bold;">🎭 Жанр фильма:</label>
+                        <select id="genre-select" style="width: 100%; padding: 15px; background: rgba(0, 0, 0, 0.7); color: white; border: 2px solid #ff66ff; border-radius: 10px; font-size: 1.1rem;">
+                            <option value="фантастический боевик">Фантастический боевик</option>
+                            <option value="романтическая комедия">Романтическая комедия</option>
+                            <option value="детективный триллер">Детективный триллер</option>
+                            <option value="эпическая драма">Эпическая драма</option>
+                        </select>
+                    </div>
+                    
+                    <div>
+                        <label style="display: block; margin-bottom: 12px; color: #ff66ff; font-weight: bold;">📍 Локация:</label>
+                        <select id="location-select" style="width: 100%; padding: 15px; background: rgba(0, 0, 0, 0.7); color: white; border: 2px solid #ff66ff; border-radius: 10px; font-size: 1.1rem;">
+                            <option value="в неоновом городе будущего">Неоновый город будущего</option>
+                            <option value="в парижском кафе">Парижское кафе</option>
+                            <option value="в заброшенном особняке">Заброшенный особняк</option>
+                            <option value="среди заснеженных гор">Заснеженные горы</option>
+                        </select>
+                    </div>
+                    
+                    <div>
+                        <label style="display: block; margin-bottom: 12px; color: #ff66ff; font-weight: bold;">🎵 Музыка:</label>
+                        <select id="music-select" style="width: 100%; padding: 15px; background: rgba(0, 0, 0, 0.7); color: white; border: 2px solid #ff66ff; border-radius: 10px; font-size: 1.1rem;">
+                            <option value="под электронную музыку">Электронная музыка</option>
+                            <option value="под джазовую композицию">Джазовая композиция</option>
+                            <option value="под напряженный оркестр">Напряженный оркестр</option>
+                            <option value="под эпический саундтрек">Эпический саундтрек</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <button onclick="generateFilm()" style="background: linear-gradient(135deg, #ff66ff, #cc00ff); color: white; border: none; padding: 18px 50px; border-radius: 50px; font-size: 1.3rem; cursor: pointer; margin: 30px auto; display: block; transition: 0.4s; font-weight: bold;">
+                    <i class="fas fa-play-circle"></i> Создать фильм
+                </button>
+                
+                <!-- ИСПРАВЛЕННЫЙ БЛОК РЕЗУЛЬТАТА -->
+                <div id="film-result" style="background: rgba(0,0,0,0.7); border-radius: 15px; padding: 25px; margin-top: 30px; text-align: center; font-size: 1.3rem; min-height: 120px; display: flex; align-items: center; justify-content: center; border: 2px solid rgba(255,102,255,0.3); word-wrap: break-word; overflow-wrap: break-word; overflow: hidden; max-width: 100%; box-sizing: border-box;">
+                    Здесь появится описание вашего фильма...
+                </div>
+            </div>
+            
+            <p style="text-align: center; font-size: 1.4rem; background: rgba(255, 102, 255, 0.1); padding: 25px; border-radius: 15px; margin-top: 40px;">
+                🚀 <strong>Цифровые технологии позволяют создавать целые миры без реальных декораций.</strong><br>
+                Хромакей, CGI и motion capture — вот инструменты современного режиссера, делающие невозможное возможным.
+            </p>
+        </div>
+    </section>
+
+    <!-- Итог -->
+    <section class="conclusion" id="conclusion">
+        <h2>🎭 Что же изменилось за 125 лет?</h2>
+        
+        <div class="conclusion-text">
+            Кино менялось бесконечно. От немого восторга перед движущимся поездом братьев Люмьер до цифровых вселенных "Аватара". От черно-белых короткометражек до многосерийных саг, снимаемых годами. От живого аккомпанемента в кинотеатре до объемного звука Dolby Atmos.<br><br>
+            
+            Но суть осталась прежней — рассказывать истории, которые трогают сердца, заставляют задуматься, смеяться и плакать. Кино — это машина времени, которая может перенести нас в прошлое, будущее или параллельные миры. И теперь, в эпоху цифровых технологий, этой машиной времени управляете вы сами.
+        </div>
+        
+        <div class="cta-buttons">
+            <button class="cta-btn cta-classics" onclick="showClassics()">
+                <i class="fas fa-film"></i> Список популярных фильмов
+            </button>
+            <button class="cta-btn cta-share" onclick="shareSite()">
+                <i class="fas fa-share-alt"></i> Поделиться путешествием
+            </button>
+        </div>
+    </section>
+
+    <script>
+        // Инициализация при загрузке
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log("Сайт загружен! Проверяем ваши файлы...");
+            
+            // Проверяем загрузку ваших файлов
+            checkFilesLoaded();
+            
+            // Инициализация слайдера
+            initSlider();
+            
+            // Инициализация навигации
+            initNavigation();
+            
+            // Анимация появления
+            animateSections();
+        });
+
+        // Проверка загрузки ваших файлов
+        function checkFilesLoaded() {
+            const yourFiles = [
+                'НемоеКино.jpg',
+                'Блокбастеры.jpg',
+                'I’ll be back.mp3',
+                'Вернусь снова.mp3'
+            ];
+            
+            let loadedCount = 0;
+            
+            yourFiles.forEach(filename => {
+                // Создаем элемент для проверки загрузки
+                const element = new (filename.endsWith('.mp3') ? Audio : Image)();
+                
+                element.onload = function() {
+                    loadedCount++;
+                    console.log(`✅ Файл загружен: ${filename}`);
+                    if (loadedCount === yourFiles.length) {
+                        console.log("✅ Все ваши файлы загружены успешно!");
+                    }
+                };
+                
+                element.onerror = function() {
+                    console.log(`❌ Файл не найден: ${filename}`);
+                    
+                    // Для фото показываем запасные
+                    if (filename.endsWith('.jpg')) {
+                        document.querySelectorAll('.backup-old-img, .backup-modern-img').forEach(backup => {
+                            backup.style.display = 'block';
+                        });
+                    }
+                    
+                    // Для аудио показываем предупреждение
+                    if (filename.endsWith('.mp3')) {
+                        console.log(`⚠️ Добавьте файл ${filename} в папку с сайтом`);
+                    }
+                };
+                
+                // Пытаемся загрузить файл
+                element.src = filename;
+            });
+        }
+
+        // Инициализация слайдера
+        function initSlider() {
+            const sliderHandle = document.getElementById('sliderHandle');
+            const slider = document.querySelector('.comparison-slider');
+            
+            if (!sliderHandle || !slider) {
+                console.log("Слайдер не найден");
+                return;
+            }
+            
+            const imgBefore = document.querySelector('.img-before');
+            let isDragging = false;
+            
+            // Функция обновления слайдера
+            function updateSlider(x) {
+                const rect = slider.getBoundingClientRect();
+                const percent = Math.max(0, Math.min(100, ((x - rect.left) / rect.width) * 100));
+                
+                imgBefore.style.clipPath = `polygon(0 0, ${percent}% 0, ${percent}% 100%, 0 100%)`;
+                sliderHandle.style.left = `${percent}%`;
+            }
+            
+            // Обработчики мыши
+            sliderHandle.addEventListener('mousedown', function(e) {
+                isDragging = true;
+                document.addEventListener('mousemove', onMouseMove);
+                document.addEventListener('mouseup', onMouseUp);
+                this.style.cursor = 'grabbing';
+            });
+            
+            slider.addEventListener('mousedown', function(e) {
+                if (e.target === sliderHandle) return;
+                isDragging = true;
+                updateSlider(e.clientX);
+                document.addEventListener('mousemove', onMouseMove);
+                document.addEventListener('mouseup', onMouseUp);
+            });
+            
+            function onMouseMove(e) {
+                if (!isDragging) return;
+                updateSlider(e.clientX);
+            }
+            
+            function onMouseUp() {
+                isDragging = false;
+                document.removeEventListener('mousemove', onMouseMove);
+                document.removeEventListener('mouseup', onMouseUp);
+                sliderHandle.style.cursor = 'ew-resize';
+            }
+            
+            // Обработчики для сенсорных устройств
+            sliderHandle.addEventListener('touchstart', function(e) {
+                isDragging = true;
+                document.addEventListener('touchmove', onTouchMove);
+                document.addEventListener('touchend', onTouchEnd);
+            });
+            
+            slider.addEventListener('touchstart', function(e) {
+                if (e.target === sliderHandle) return;
+                isDragging = true;
+                updateSlider(e.touches[0].clientX);
+                document.addEventListener('touchmove', onTouchMove);
+                document.addEventListener('touchend', onTouchEnd);
+            });
+            
+            function onTouchMove(e) {
+                if (!isDragging) return;
+                updateSlider(e.touches[0].clientX);
+            }
+            
+            function onTouchEnd() {
+                isDragging = false;
+                document.removeEventListener('touchmove', onTouchMove);
+                document.removeEventListener('touchend', onTouchEnd);
+            }
+            
+            console.log("Слайдер инициализирован с вашими фото");
+        }
+
+        // Аудио-интерактив С ВАШИМИ ЗВУКАМИ
+        const audioFiles = {
+            original: 'I’ll be back.mp3',
+            soviet: 'Вернусь снова.mp3'
+        };
+
+        let currentAudio = null;
+
+        function playAudio(type) {
+            // Останавливаем предыдущее воспроизведение
+            if (currentAudio) {
+                currentAudio.pause();
+                currentAudio.currentTime = 0;
+            }
+            
+            // Создаём новый аудио элемент
+            currentAudio = new Audio(audioFiles[type]);
+            
+            // Показываем уведомление
+            const messages = {
+                original: "🎵 Воспроизводится: I'll be back! (английская версия)",
+                soviet: "🎭 Воспроизводится: Вернусь снова! (русская версия)"
+            };
+            
+            showAudioNotification(messages[type]);
+            
+            // Пытаемся воспроизвести
+            currentAudio.play().then(() => {
+                console.log(`✅ Аудио воспроизводится: ${audioFiles[type]}`);
+            }).catch(error => {
+                console.log(`❌ Ошибка воспроизведения: ${error.message}`);
+                showAudioNotification(`⚠️ Не удалось воспроизвести ${audioFiles[type]}. Проверьте наличие файла в папке.`);
+            });
+            
+            // Когда аудио закончится
+            currentAudio.onended = function() {
+                showAudioNotification("✅ Воспроизведение завершено");
+            };
+        }
+
+        // Функция для показа аудио-уведомлений
+        function showAudioNotification(message) {
+            // Удаляем старое уведомление
+            const oldNotification = document.getElementById('audio-notification');
+            if (oldNotification) oldNotification.remove();
+            
+            // Создаём новое уведомление
+            const notification = document.createElement('div');
+            notification.id = 'audio-notification';
+            notification.textContent = message;
+            
+            // Добавляем анимацию
+            const style = document.createElement('style');
+            style.textContent = `
+                @keyframes fadeInOut {
+                    0% { opacity: 0; transform: translateX(-50%) translateY(20px); }
+                    10% { opacity: 1; transform: translateX(-50%) translateY(0); }
+                    90% { opacity: 1; transform: translateX(-50%) translateY(0); }
+                    100% { opacity: 0; transform: translateX(-50%) translateY(-20px); }
+                }
+            `;
+            document.head.appendChild(style);
+            
+            notification.style.cssText = `
+                position: fixed;
+                bottom: 100px;
+                left: 50%;
+                transform: translateX(-50%);
+                background: rgba(255, 215, 0, 0.9);
+                color: black;
+                padding: 15px 30px;
+                border-radius: 10px;
+                font-weight: bold;
+                z-index: 10000;
+                animation: fadeInOut 3s ease;
+                box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+                text-align: center;
+                max-width: 80%;
+                word-wrap: break-word;
+            `;
+            
+            document.body.appendChild(notification);
+            
+            // Удаляем уведомление через 3 секунды
+            setTimeout(() => {
+                if (notification.parentNode) {
+                    notification.remove();
+                }
+            }, 3000);
+        }
+
+        // Инициализация навигации
+        function initNavigation() {
+            // Прокрутка к секциям
+            window.addEventListener('scroll', function() {
+                const winScroll = document.body.scrollTop || document.documentElement.scrollTop;
+                const height = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+                const scrolled = (winScroll / height) * 100;
+                
+                // Прогресс-бар
+                document.getElementById('scrollProgress').style.width = scrolled + '%';
+                
+                // Кнопка "Наверх"
+                document.getElementById('toTopBtn').classList.toggle('show', winScroll > 500);
+                
+                // Индикатор эпохи
+                updateEraIndicator(winScroll);
+                
+                // Обновление активных точек навигации
+                updateNavDots(winScroll);
+                
+                // Сохранение позиции
+                localStorage.setItem('cinemaHistoryScrollPos', winScroll);
+            });
+            
+            // Кнопка "Наверх"
+            document.getElementById('toTopBtn').addEventListener('click', function() {
+                window.scrollTo({
+                    top: 0,
+                    behavior: 'smooth'
+                });
+            });
+        }
+
+        // Обновление индикатор эпохи
+        function updateEraIndicator(scrollPos) {
+            const sections = [
+                { id: 'hero', name: '🎬 Начало путешествия' },
+                { id: 'silent', name: '🎬 Эпоха немого кино' },
+                { id: 'sound', name: '🎤 Революция звука' },
+                { id: 'tv', name: '📺 Эпоха телевидения' },
+                { id: 'digital', name: '💻 Цифровая эра' },
+                { id: 'conclusion', name: '🎭 Итог путешествия' }
+            ];
+            
+            const indicator = document.getElementById('eraIndicator');
+            let currentEra = sections[0].name;
+            
+            sections.forEach(section => {
+                const element = document.getElementById(section.id);
+                if (element) {
+                    const rect = element.getBoundingClientRect();
+                    if (rect.top <= 200 && rect.bottom >= 200) {
+                        currentEra = section.name;
+                    }
+                }
+            });
+            
+            indicator.textContent = currentEra;
+            indicator.style.opacity = scrollPos > 100 ? '1' : '0';
+        }
+
+        // Обновление точек навигации
+        function updateNavDots(scrollPos) {
+            const sections = ['hero', 'silent', 'sound', 'tv', 'digital', 'conclusion'];
+            const dots = document.querySelectorAll('.dot');
+            
+            let currentSection = 0;
+            
+            sections.forEach((sectionId, index) => {
+                const element = document.getElementById(sectionId);
+                if (element) {
+                    const rect = element.getBoundingClientRect();
+                    if (rect.top <= 300) {
+                        currentSection = index;
+                    }
+                }
+            });
+            
+            dots.forEach((dot, index) => {
+                dot.classList.toggle('active', index === currentSection);
+            });
+        }
+
+        // Анимация появления секций
+        function animateSections() {
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        entry.target.style.opacity = '1';
+                        entry.target.style.transform = 'translateY(0)';
+                    }
+                });
+            }, {
+                threshold: 0.1,
+                rootMargin: '0px 0px -100px 0px'
+            });
+            
+            document.querySelectorAll('.era-section').forEach(section => {
+                section.style.opacity = '0';
+                section.style.transform = 'translateY(50px)';
+                section.style.transition = 'opacity 0.8s ease, transform 0.8s ease';
+                observer.observe(section);
+            });
+        }
+
+        // Функция прокрутки
+        function scrollToSection(sectionId) {
+            const element = document.getElementById(sectionId);
+            if (element) {
+                element.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'start'
+                });
+            }
+        }
+
+        // Симулятор режиссера (ИСПРАВЛЕННАЯ ВЕРСИЯ)
+        function generateFilm() {
+            const genre = document.getElementById('genre-select').value;
+            const location = document.getElementById('location-select').value;
+            const music = document.getElementById('music-select').value;
+            
+            const filmTitles = {
+                "фантастический боевик": ["Галактические воины", "Цифровой апокалипсис", "Восстание машин", "Киберпространство"],
+                "романтическая комедия": ["Любовь в эпоху гаджетов", "Свидание вслепую", "Идеальный алгоритм", "Цифровое сердце"],
+                "детективный триллер": ["Тень в сети", "Код молчания", "Цифровой детектив", "Вирус предательства"],
+                "эпическая драма": ["Дорога домой", "Наследие веков", "Последний рубеж", "Путь воина"]
+            };
+            
+            const title = filmTitles[genre][Math.floor(Math.random() * filmTitles[genre].length)];
+            const result = `🎬 <strong style="color: #ff66ff;">«${title}»</strong><br><br>
+                           <span style="font-size: 1.2rem;">Это <strong>${genre}</strong>, который разворачивается <strong>${location}</strong>.</span><br>
+                           <span style="font-size: 1.2rem;">История рассказывается <strong>${music}</strong>.</span><br><br>
+                           <small style="opacity: 0.8; font-size: 1rem;">Поздравляем! Вы создали концепцию фильма!</small>`;
+            
+            const filmResult = document.getElementById('film-result');
+            filmResult.innerHTML = result;
+            
+            // Анимация результата (исправлено)
+            filmResult.classList.remove('pulse-effect');
+            void filmResult.offsetWidth; // Перезапуск анимации
+            filmResult.classList.add('pulse-effect');
+        }
+
+        // Показать классику
+        function showClassics() {
+            const classics = [
+                "🎞️ «Броненосец Потёмкин» (1925) — Сергей Эйзенштейн",
+                "🎭 «Гражданин Кейн» (1941) — Орсон Уэллс",
+                "❤️ «Касабланка» (1942) — Майкл Кёртис",
+                "🍝 «Крёстный отец» (1972) — Фрэнсис Форд Коппола",
+                "👽 «Кин-дза-дза!» (1986) — Георгий Данелия",
+                "💉 «Криминальное чтиво» (1994) — Квентин Тарантино",
+                "🕶️ «Матрица» (1999) — Вачовски",
+                "💍 «Властелин колец» (2001-2003) — Питер Джексон"
+            ];
+            
+            alert("🍿 Список популярных фильмов:\n\n" + classics.join("\n"));
+        }
+
+        // Поделиться сайтом
+        function shareSite() {
+            if (navigator.share) {
+                navigator.share({
+                    title: 'Лента времени: История кино',
+                    text: 'Интерактивное путешествие по истории кинематографа! От немого кино до цифровой эры.',
+                    url: window.location.href
+                });
+            } else {
+                prompt("Скопируйте ссылку и поделитесь с друзьями:", window.location.href);
+            }
+        }
+
+        // Функция для фактов
+        function toggleFact(element) {
+            element.classList.toggle('active');
+        }
+    </script>
+</body>
+</html>
